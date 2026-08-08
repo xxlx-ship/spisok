@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>ебаный todo-лист</title>
+    <style>
+        /* стили набросал на коленке, пусть будет */
+        body { background: #1e1e1e; color: #eee; font-family: monospace; padding: 20px; }
+        .task { display: flex; gap: 10px; margin: 5px 0; padding: 8px; background: #2a2a2a; border-radius: 4px; align-items: center; }
+        .task.done span { text-decoration: line-through; color: #666; }
+        button { background: #444; color: white; border: none; padding: 4px 12px; cursor: pointer; }
+        button:hover { background: #666; }
+        #newTask { padding: 8px; width: 300px; background: #333; color: white; border: 1px solid #555; }
+    </style>
+</head>
+<body>
+
+<h2>🤘 Список говна, которое надо сделать</h2>
+<div>
+    <input type="text" id="newTask" placeholder="Чё надо сделать?">
+    <button id="addBtn">➕ Добавить</button>
+    <button id="clearBtn" style="background:#5a2a2a;">💣 Снести всё</button>
+</div>
+<div id="list"></div>
+
+<script>
+    // сука, опять этот localStorage
+    const STORAGE_KEY = 'my_shit_list';
+    let tasks = [];
+
+    // HACK: если JSON сломается - просто хуй с ним, создадим пустой
+    function loadTasks() {
+        try {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            tasks = raw ? JSON.parse(raw) : [];
+        } catch (e) {
+            console.error('пиздец, localStorage сдох:', e);
+            tasks = [];
+        }
+        // FIXME: для старых форматов добавить проверку на done, но похуй
+        if (!Array.isArray(tasks)) tasks = [];
+        render();
+    }
+
+    function saveTasks() {
+        try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+        } catch (e) {
+            alert('не могу сохранить, место кончилось или ты в инкогнито'); // тупая хуйня
+        }
+    }
+
+    // рендерим список - проще некуда, через innerHTML, потому что мне лень возиться с DOM
+    function render() {
+        const container = document.getElementById('list');
+        if (!tasks.length) {
+            container.innerHTML = '<p style="color: #555;">👉 пусто, ай-яй-яй</p>';
+            return;
+        }
+        let html = '';
+        tasks.forEach((t, index) => {
+            // тут я хз зачем data-id, но пусть будет, вдруг пригодится
+            const checked = t.done ? 'done' : '';
+            html += `
+                <div class="task ${checked}" data-id="${t.id || index}">
+                    <input type="checkbox" ${t.done ? 'checked' : ''} data-index="${index}">
+                    <span>${escapeHtml(t.text)}</span>
+                    <button data-index="${index}" class="delBtn">❌</button>
+                </div>
+            `;
+        });
+        container.innerHTML = html;
+
+        // навешиваем события прямо тут - костыль, но работает, иначе нихуя не цепляется
+        container.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+            cb.addEventListener('change', function() {
+                const idx = parseInt(this.dataset.index);
+                if (!isNaN(idx) && tasks[idx]) {
+                    tasks[idx].done = this.checked;
+                    saveTasks();
+                    render(); // перерисовка, потому что лень обновлять класс
+                }
+            });
+        });
+
+        container.querySelectorAll('.delBtn').forEach(btn => {
+            btn.addEventListener('click', function() {
+                const idx = parseInt(this.dataset.index);
+                if (!isNaN(idx) && tasks[idx]) {
+                    if (confirm(`Точно удалить "${tasks[idx].text}"?`)) {
+                        tasks.splice(idx, 1);
+                        saveTasks();
+                        render();
+                    }
+                }
+            });
+        });
+    }
+
+    // защита от XSS - мать её, а то вдруг кто-то введет <script>
+    function escapeHtml(str) {
+        if (!str) return '';
+        return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                  .replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+    }
+
+    // добавить новую задачу
+    function addTask() {
+        const input = document.getElementById('newTask');
+        const text = input.value.trim();
+        if (!text) {
+            alert('напиши хоть что-то, епта');
+            return;
+        }
+        // TODO: добавить нормальную генерацию ID, но пока похуй, на индекс положусь
+        tasks.push({
+            id: Date.now() + Math.random(), // хоть как-то уникально
+            text: text,
+            done: false,
+            created: new Date().toISOString() // это я на всякий случай, вдруг сортировка понадобится
+        });
+        input.value = '';
+        saveTasks();
+        render();
+    }
+
+    // убить всё нахуй
+    function clearAll() {
+        if (tasks.length && confirm('Удалить всё? Безвозвратно?')) {
+            tasks = [];
+            saveTasks();
+            render();
+        }
+    }
+
+    // инициализация - бля, вечно забываю повесить слушатели
+    document.addEventListener('DOMContentLoaded', function() {
+        loadTasks();
+
+        document.getElementById('addBtn').addEventListener('click', addTask);
+        document.getElementById('newTask').addEventListener('keydown', function(e) {
+            if (e.key === 'Enter') addTask(); // для удобства, Enter тоже пусть работает
+        });
+        document.getElementById('clearBtn').addEventListener('click', clearAll);
+
+        // хак: если кликнуть на текст задачи - пусть тоже чекбокс переключает? 
+        // да лень, пусть так
+        console.log('todo-лист загружен, можно пить пиво');
+    });
+
+    // ах да, если у тебя еще открыта консоль - можно дергать функции оттуда
+    window.__debug = { tasks, addTask, clearAll, render }; // для отладки, потом убрать
+</script>
+</body>
+</html>
